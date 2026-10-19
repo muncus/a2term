@@ -108,7 +108,7 @@ func (m *Model) sendMessageCmd(text string) tea.Cmd {
 			}
 		}
 
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 		defer cancel()
 
 		parts, err := client.SendMessage(ctx, text)
