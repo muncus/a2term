@@ -15,16 +15,16 @@
 package main
 
 import (
-	"context"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/muncus/a2term/pkg/a2a"
-	"github.com/muncus/a2term/pkg/agent"
+	"github.com/muncus/a2term/pkg/tuilog"
 	"github.com/muncus/a2term/pkg/ui"
 )
 
@@ -38,6 +38,9 @@ func main() {
 	authFlag := flag.String("auth", "", "Bearer token for authorization header")
 	flag.StringVar(agentFlag, "a", "", "Short for --agent")
 	flag.StringVar(cardFlag, "c", "", "Short for --card")
+	timeoutFlag := flag.Duration("timeout", 2*time.Minute, "Timeout for agent actions (e.g. 2m, 120s)")
+	flag.DurationVar(timeoutFlag, "t", 2*time.Minute, "Short for --timeout")
+	logLevelFlag := flag.String("log-level", "info", "Minimum log level (debug, info, warn, error)")
 	versionFlag := flag.Bool("version", false, "Print version and exit")
 	flag.BoolVar(versionFlag, "v", false, "Short for --version")
 
@@ -74,33 +77,33 @@ func main() {
 		authToken = os.Getenv("A2A_AUTH_TOKEN")
 	}
 
-	var client agent.Client
-	var initErr error
-	if agentURL != "" || cardURL != "" {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		cli, err := a2a.NewClient(ctx, a2a.ClientOptions{
-			AgentURL:  agentURL,
-			CardURL:   cardURL,
-			AuthToken: authToken,
-		})
-		cancel()
-		if err != nil {
-			initErr = err
-		} else {
-			client = cli
-		}
+	var minLevel slog.Level
+	switch strings.ToLower(*logLevelFlag) {
+	case "debug":
+		minLevel = slog.LevelDebug
+	case "warn", "warning":
+		minLevel = slog.LevelWarn
+	case "error":
+		minLevel = slog.LevelError
+	default:
+		minLevel = slog.LevelInfo
 	}
 
 	cfg := ui.Config{
-		Client:     client,
-		AgentURL:   agentURL,
-		CardURL:    cardURL,
-		AuthToken:  authToken,
-		InitialErr: initErr,
+		AgentURL:  agentURL,
+		CardURL:   cardURL,
+		AuthToken: authToken,
+		Timeout:   *timeoutFlag,
 	}
 
 	model := ui.NewModel(cfg)
 	p := tea.NewProgram(model)
+
+	// Route slog logs directly into Bubble Tea program
+	tuiLogger := tuilog.NewHandler(p.Send, tuilog.Options{
+		Level: minLevel,
+	})
+	slog.SetDefault(slog.New(tuiLogger))
 
 	if _, err := p.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error running github.com/muncus/a2term: %v\n", err)

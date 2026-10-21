@@ -15,6 +15,7 @@
 package ui
 
 import (
+	"log/slog"
 	"time"
 
 	"github.com/joestump-agent/a2tea/render"
@@ -33,6 +34,7 @@ const (
 	KindError
 	KindDiagnostic
 	KindToolCall
+	KindLog
 )
 
 // DiagnosticInfo provides structured troubleshooting information for connection or transport errors.
@@ -56,6 +58,7 @@ type FeedItem struct {
 	SurfaceID  string
 	Diagnostic *DiagnosticInfo
 	Timestamp  time.Time
+	LogLevel   slog.Level
 }
 
 // NewUserItem creates a feed item for user input.
@@ -137,6 +140,20 @@ func NewToolCallItem(id, text string) FeedItem {
 		Kind:      KindToolCall,
 		Content:   text,
 		Timestamp: time.Now(),
+	}
+}
+
+// NewLogItem creates a feed item for a structured log entry.
+func NewLogItem(id string, ts time.Time, level slog.Level, text string) FeedItem {
+	if ts.IsZero() {
+		ts = time.Now()
+	}
+	return FeedItem{
+		ID:        id,
+		Kind:      KindLog,
+		LogLevel:  level,
+		Content:   text,
+		Timestamp: ts,
 	}
 }
 

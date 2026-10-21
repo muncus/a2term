@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/textinput"
@@ -27,6 +28,7 @@ import (
 
 	"github.com/joestump-agent/a2tea/render"
 	"github.com/muncus/a2term/pkg/a2ui"
+	a2aclient "github.com/muncus/a2term/pkg/a2a"
 	"github.com/muncus/a2term/pkg/agent"
 )
 
@@ -83,6 +85,8 @@ type Model struct {
 	streamingText string
 	streamItemID  string
 
+	actionTimeout time.Duration
+
 	toast      string
 	toastTicks int
 }
@@ -93,6 +97,7 @@ type Config struct {
 	AgentURL   string
 	CardURL    string
 	AuthToken  string
+	Timeout    time.Duration
 	InitialErr error
 }
 
@@ -134,6 +139,7 @@ func NewModel(cfg Config) Model {
 
 	initialStatus := "Ready"
 	var authFailed bool
+	var isLoading bool
 	if cfg.InitialErr != nil {
 		if errors.Is(cfg.InitialErr, agent.ErrAuthFailed) {
 			initialStatus = "Auth Failed"
@@ -143,18 +149,27 @@ func NewModel(cfg Config) Model {
 		}
 	} else if cfg.Client != nil {
 		initialStatus = "Connected"
-	} else if target == "" {
+	} else if target != "" {
+		initialStatus = "Connecting..."
+		isLoading = true
+	} else {
 		initialStatus = "Disconnected"
 	}
 
 	sm := a2ui.NewSurfaceManager()
 	disp := a2ui.NewDispatcher(sm, render.WithStyles(a2ui.DefaultTerminalStyles()))
 
+	actionTimeout := cfg.Timeout
+	if actionTimeout <= 0 {
+		actionTimeout = 2 * time.Minute
+	}
+
 	m := Model{
 		client:              cfg.Client,
 		agentURL:            cfg.AgentURL,
 		cardURL:             cfg.CardURL,
 		authToken:           cfg.AuthToken,
+		actionTimeout:       actionTimeout,
 		items:               make([]FeedItem, 0),
 		activeTab:           TabChat,
 		chatViewport:        chatVP,
@@ -171,6 +186,7 @@ func NewModel(cfg Config) Model {
 		surfaceFeedMap:      make(map[string]string),
 		status:              initialStatus,
 		authFailed:          authFailed,
+		isLoading:           isLoading,
 	}
 
 	var welcome strings.Builder
@@ -196,6 +212,8 @@ func NewModel(cfg Config) Model {
 		m.items = append(m.items, NewDiagnosticItem("init-err", diag))
 	} else if cfg.Client != nil {
 		m.items = append(m.items, NewSystemItem("conn-ok", fmt.Sprintf("✅ Connected to %s (%s)", cfg.Client.AgentName(), target)))
+	} else if target != "" {
+		m.items = append(m.items, NewSystemItem("connecting", fmt.Sprintf("Connecting to %s...", target)))
 	} else {
 		m.items = append(m.items, NewSystemItem("no-agent", "⚠️ No agent connected. Use '/agent <url>' or '/card <url>' to connect to an A2A agent."))
 	}
@@ -203,12 +221,24 @@ func NewModel(cfg Config) Model {
 	return m
 }
 
-// Init starts the blinking cursor and initial commands.
+// Init starts the blinking cursor, spinner, and initiates connection if target is configured.
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(
+	cmds := []tea.Cmd{
 		textinput.Blink,
 		m.spinner.Tick,
-	)
+	}
+	if m.client == nil && (m.agentURL != "" || m.cardURL != "") {
+		target := m.agentURL
+		if target == "" {
+			target = m.cardURL
+		}
+		cmds = append(cmds, m.reconnectCmd(a2aclient.ClientOptions{
+			AgentURL:  m.agentURL,
+			CardURL:   m.cardURL,
+			AuthToken: m.authToken,
+		}, target))
+	}
+	return tea.Batch(cmds...)
 }
 
 // FindSurfaceIndices returns all indices in items that contain an interactive surface.

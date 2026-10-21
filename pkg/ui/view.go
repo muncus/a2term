@@ -16,6 +16,7 @@ package ui
 
 import (
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"charm.land/bubbles/v2/viewport"
@@ -454,6 +455,26 @@ func (m *Model) updateLogsViewportContent() {
 
 		case KindError:
 			prefix := m.styles.LogPrefix.Foreground(lipgloss.Color("#F43F5E")).Render("[ERROR]")
+			sb.WriteString(fmt.Sprintf("%s %s %s\n", timestamp, prefix, item.Content))
+
+		case KindLog:
+			var colorHex string
+			var levelTag string
+			switch {
+			case item.LogLevel < slog.LevelInfo:
+				colorHex = "#89DCEB" // Cyan (DEBUG)
+				levelTag = "[DEBUG]"
+			case item.LogLevel < slog.LevelWarn:
+				colorHex = "#A6E3A1" // Green (INFO)
+				levelTag = "[INFO] "
+			case item.LogLevel < slog.LevelError:
+				colorHex = "#F9E2AF" // Amber (WARN)
+				levelTag = "[WARN] "
+			default:
+				colorHex = "#F43F5E" // Red (ERROR)
+				levelTag = "[ERROR]"
+			}
+			prefix := m.styles.LogPrefix.Foreground(lipgloss.Color(colorHex)).Render(levelTag)
 			sb.WriteString(fmt.Sprintf("%s %s %s\n", timestamp, prefix, item.Content))
 
 		case KindDiagnostic:

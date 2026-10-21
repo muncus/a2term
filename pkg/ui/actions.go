@@ -108,7 +108,11 @@ func (m *Model) sendMessageCmd(text string) tea.Cmd {
 			}
 		}
 
-		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+		timeout := m.actionTimeout
+		if timeout <= 0 {
+			timeout = 2 * time.Minute
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 
 		parts, err := client.SendMessage(ctx, text)
@@ -138,7 +142,11 @@ func (m *Model) sendActionCmd(actionName, surfaceID, sourceID string, contextVal
 			}
 		}
 
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		timeout := m.actionTimeout
+		if timeout <= 0 {
+			timeout = 2 * time.Minute
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
 		defer cancel()
 
 		parts, err := client.SendA2UIAction(ctx, actionName, surfaceID, sourceID, contextValues, clientDataModel)

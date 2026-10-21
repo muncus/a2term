@@ -332,7 +332,8 @@ func (c *Client) SendMessage(ctx context.Context, text string) ([]*a2a.Part, err
 		return nil, wrapAuthError(err)
 	}
 
-	return c.processResultParts(result)
+	p, err := c.processResultParts(result)
+	return p, err
 }
 
 // SendActionEvent sends an interaction event (such as a button click or form submission) back to the agent.

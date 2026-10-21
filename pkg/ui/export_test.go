@@ -15,6 +15,8 @@
 package ui
 
 import (
+	"time"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/a2aproject/a2a-go/v2/a2a"
 )
@@ -158,4 +160,9 @@ func (m Model) Status() string {
 // IsLoading returns the loading state for testing.
 func (m Model) IsLoading() bool {
 	return m.isLoading
+}
+
+// ActionTimeoutForTest returns the configured action timeout.
+func (m Model) ActionTimeoutForTest() time.Duration {
+	return m.actionTimeout
 }

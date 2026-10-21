@@ -30,6 +30,7 @@ import (
 
 	"github.com/muncus/a2term/pkg/a2ui"
 	"github.com/muncus/a2term/pkg/agent"
+	"github.com/muncus/a2term/pkg/tuilog"
 )
 
 // Internal message types for async A2A agent events
@@ -207,6 +208,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case reconnectSuccessMsg:
 		return (&m).handleReconnectSuccess(msg)
+
+	case tuilog.LogMsg:
+		content := msg.Message
+		if msg.Attrs != "" {
+			content += " " + msg.Attrs
+		}
+		item := NewLogItem(uuid.NewString(), msg.Timestamp, msg.Level, content)
+		m.items = append(m.items, item)
+		m.updateLogsViewportContent()
+		if m.activeTab == TabLogs {
+			m.syncActiveViewportMirror()
+		}
+		m.logsViewport.GotoBottom()
+		return m, nil
 
 	// Key Presses
 	case tea.KeyPressMsg:
