@@ -29,7 +29,16 @@ func (m *Model) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	// Global shortcuts
 	if keyStr == "ctrl+c" {
+		if m.activeTab == TabChat && m.focusMode == FocusInput && m.input.Value() != "" {
+			m.input.SetValue("")
+			m.historyIndex = len(m.history)
+			m.historyDraft = ""
+			return *m, nil
+		}
 		return *m, tea.Quit
+	}
+	if keyStr == "ctrl+l" {
+		return *m, tea.ClearScreen
 	}
 
 	// 1. Tab switching shortcuts
@@ -58,10 +67,16 @@ func (m *Model) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.syncActiveViewportMirror()
 		return *m, nil
 	case "ctrl+u":
+		if m.activeTab == TabChat && m.focusMode == FocusInput && m.input.Value() != "" {
+			break // Allow textinput to handle DeleteBeforeCursor
+		}
 		vp.HalfPageUp()
 		m.syncActiveViewportMirror()
 		return *m, nil
 	case "ctrl+d":
+		if m.activeTab == TabChat && m.focusMode == FocusInput && m.input.Value() != "" {
+			break // Allow textinput to handle DeleteCharacterForward
+		}
 		vp.HalfPageDown()
 		m.syncActiveViewportMirror()
 		return *m, nil
@@ -184,7 +199,7 @@ func (m *Model) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	// --- TAB: CHAT ---
 	if m.activeTab == TabChat {
-		if keyStr == "tab" || keyStr == "ctrl+f" {
+		if keyStr == "tab" {
 			surfaces := m.FindSurfaceIndices()
 			if len(surfaces) > 0 {
 				return *m, m.SetActiveTab(TabSurfaces)
@@ -194,13 +209,32 @@ func (m *Model) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if keyStr == "esc" {
 			if m.input.Value() != "" {
 				m.input.SetValue("")
+				m.historyIndex = len(m.history)
+				m.historyDraft = ""
 				return *m, nil
 			}
 		}
 
 		switch keyStr {
-		case "up", "ctrl+up":
-			if m.input.Value() == "" || keyStr == "ctrl+up" {
+		case "ctrl+up":
+			surfaces := m.FindSurfaceIndices()
+			if len(surfaces) > 0 {
+				return *m, m.SetActiveTab(TabSurfaces)
+			}
+			m.chatViewport.ScrollUp(2)
+			m.syncActiveViewportMirror()
+			return *m, nil
+
+		case "ctrl+down":
+			m.chatViewport.ScrollDown(2)
+			m.syncActiveViewportMirror()
+			return *m, nil
+
+		case "up", "ctrl+p":
+			if m.HistoryPrev() {
+				return *m, nil
+			}
+			if keyStr == "up" && m.input.Value() == "" {
 				surfaces := m.FindSurfaceIndices()
 				if len(surfaces) > 0 {
 					return *m, m.SetActiveTab(TabSurfaces)
@@ -209,19 +243,18 @@ func (m *Model) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.syncActiveViewportMirror()
 				return *m, nil
 			}
-			var cmd tea.Cmd
-			m.input, cmd = m.input.Update(msg)
-			return *m, cmd
+			return *m, nil
 
-		case "down":
-			if m.input.Value() == "" {
+		case "down", "ctrl+n":
+			if m.HistoryNext() {
+				return *m, nil
+			}
+			if keyStr == "down" && m.input.Value() == "" {
 				m.chatViewport.ScrollDown(2)
 				m.syncActiveViewportMirror()
 				return *m, nil
 			}
-			var cmd tea.Cmd
-			m.input, cmd = m.input.Update(msg)
-			return *m, cmd
+			return *m, nil
 
 		case "enter":
 			val := strings.TrimSpace(m.input.Value())
@@ -229,6 +262,7 @@ func (m *Model) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				return *m, nil
 			}
 
+			m.RecordHistory(val)
 			m.input.SetValue("")
 
 			// Check slash commands

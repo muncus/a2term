@@ -34,29 +34,49 @@ func (m *Model) handleCommand(cmdStr string) (tea.Model, tea.Cmd) {
 	case "/help":
 		var sb strings.Builder
 		sb.WriteString("📖 github.com/muncus/a2term Commands & Help:\n")
-		sb.WriteString("  /help            - Show this help message\n")
-		sb.WriteString("  /tab <name|num>  - Switch tab: chat (1), surfaces (2), logs (3)\n")
-		sb.WriteString("  /clear           - Clear conversation history\n")
-		sb.WriteString("  /reset           - Reset active A2A session & task context\n")
-		sb.WriteString("  /agent <url>     - Connect to agent endpoint URL\n")
-		sb.WriteString("  /card <url>      - Resolve and connect using Agent Card URL\n")
-		sb.WriteString("  /auth <token>    - Set or update bearer authorization token\n")
-		sb.WriteString("  /quit, /exit     - Exit github.com/muncus/a2term\n\n")
+		sb.WriteString("  /help, /quit     - Show this help message / Exit\n")
+		sb.WriteString("  /tab <1|2|3>     - Switch tab (chat, surfaces, logs)\n")
+		sb.WriteString("  /clear, /reset   - Clear conversation / Reset session & task\n")
+		sb.WriteString("  /history [clear] - Show recent prompt history or clear it\n")
+		sb.WriteString("  /agent, /card    - Connect to agent endpoint / card URL\n")
+		sb.WriteString("  /auth <token>    - Set or update bearer authorization token\n\n")
 		sb.WriteString("⌨️ Keybindings:\n")
-		sb.WriteString("  [F1] / [Alt+1]   - Switch to Chat Feed tab\n")
-		sb.WriteString("  [F2] / [Alt+2]   - Switch to A2UI Surfaces tab\n")
-		sb.WriteString("  [F3] / [Alt+3]   - Switch to Logs & Diagnostics tab\n")
-		sb.WriteString("  [Shift+← / →]    - Cycle between tabs\n")
-		sb.WriteString("  [Tab]            - Navigate controls inside A2UI surface\n")
-		sb.WriteString("  [Esc]            - Close modal / return to chat tab\n")
-		sb.WriteString("  [Enter]          - Send message / activate focused button\n")
-		sb.WriteString("  [PgUp / PgDn]    - Scroll viewport half page up / down\n")
-		sb.WriteString("  [Ctrl+U / Ctrl+D]- Scroll viewport half page up / down\n")
-		sb.WriteString("  [Shift+Up / Down]- Scroll viewport 3 lines up / down\n")
-		sb.WriteString("  [Ctrl+Home / End]- Jump to top / bottom of scrollback\n")
-		sb.WriteString("  [Mouse Wheel]    - Scroll viewport smoothly\n")
-		sb.WriteString("  [Ctrl+C]         - Quit")
+		sb.WriteString("  [F1..F3] / [Shift+←/→] - Switch or cycle tabs\n")
+		sb.WriteString("  [Tab] / [Esc]          - Focus surface controls / Clear input or modal\n")
+		sb.WriteString("  [Enter]                - Send message / activate focused button\n")
+		sb.WriteString("  [Up/Dn] / [Ctrl+P/N]   - Recall previous / next prompt in history\n")
+		sb.WriteString("  [Ctrl+A/E] / [Ctrl+U/K]- Line start/end • Delete before/after cursor\n")
+		sb.WriteString("  [Ctrl+W] / [Alt+B/F]   - Delete word • Move word backward/forward\n")
+		sb.WriteString("  [PgUp/Dn] / [Shift+↑/↓]- Scroll half page / 3 lines\n")
+		sb.WriteString("  [Ctrl+Home / End]      - Jump to top / bottom of scrollback\n")
+		sb.WriteString("  [Ctrl+L] / [Ctrl+C]    - Redraw screen / Cancel input or Quit")
 		m.items = append(m.items, NewSystemItem(uuid.NewString(), sb.String()))
+
+	case "/history":
+		if len(parts) > 1 && strings.ToLower(parts[1]) == "clear" {
+			m.history = make([]string, 0)
+			m.historyIndex = 0
+			m.historyDraft = ""
+			m.items = append(m.items, NewSystemItem(uuid.NewString(), "Input history cleared."))
+			m.updateViewportContent()
+			m.chatViewport.GotoBottom()
+			m.syncActiveViewportMirror()
+			return *m, nil
+		}
+		if len(m.history) == 0 {
+			m.items = append(m.items, NewSystemItem(uuid.NewString(), "No input history yet."))
+		} else {
+			var sb strings.Builder
+			sb.WriteString("📜 Input History:\n")
+			for i, h := range m.history {
+				sb.WriteString(fmt.Sprintf("  %d: %s\n", i+1, h))
+			}
+			m.items = append(m.items, NewSystemItem(uuid.NewString(), strings.TrimRight(sb.String(), "\n")))
+		}
+		m.updateViewportContent()
+		m.chatViewport.GotoBottom()
+		m.syncActiveViewportMirror()
+		return *m, nil
 
 	case "/tab":
 		if len(parts) < 2 {

@@ -166,3 +166,36 @@ func (m Model) IsLoading() bool {
 func (m Model) ActionTimeoutForTest() time.Duration {
 	return m.actionTimeout
 }
+
+// History returns a copy of history for testing.
+func (m Model) History() []string {
+	h := make([]string, len(m.history))
+	copy(h, m.history)
+	return h
+}
+
+// HistoryIndex returns the current historyIndex for testing.
+func (m Model) HistoryIndex() int {
+	return m.historyIndex
+}
+
+// HistoryDraft returns the current historyDraft for testing.
+func (m Model) HistoryDraft() string {
+	return m.historyDraft
+}
+
+// InputValue returns the current input value for testing.
+func (m Model) InputValue() string {
+	return m.input.Value()
+}
+
+// SetInputValueForTest sets the input value and moves cursor to end for testing.
+func (m *Model) SetInputValueForTest(s string) {
+	m.input.SetValue(s)
+	m.input.CursorEnd()
+}
+
+// SetInputCursorForTest sets the cursor position in input for testing.
+func (m *Model) SetInputCursorForTest(pos int) {
+	m.input.SetCursor(pos)
+}

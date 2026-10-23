@@ -87,6 +87,10 @@ type Model struct {
 
 	actionTimeout time.Duration
 
+	history      []string
+	historyIndex int
+	historyDraft string
+
 	toast      string
 	toastTicks int
 }
@@ -187,6 +191,9 @@ func NewModel(cfg Config) Model {
 		status:              initialStatus,
 		authFailed:          authFailed,
 		isLoading:           isLoading,
+		history:             make([]string, 0),
+		historyIndex:        0,
+		historyDraft:        "",
 	}
 
 	var welcome strings.Builder
@@ -498,6 +505,65 @@ func (m *Model) NextTab() tea.Cmd {
 func (m *Model) PrevTab() tea.Cmd {
 	prev := (m.activeTab + 2) % 3
 	return m.SetActiveTab(prev)
+}
+
+const maxHistorySize = 500
+
+// RecordHistory adds a command/prompt to history, avoiding duplicate consecutive entries.
+func (m *Model) RecordHistory(val string) {
+	val = strings.TrimSpace(val)
+	if val == "" {
+		return
+	}
+	if len(m.history) == 0 || m.history[len(m.history)-1] != val {
+		m.history = append(m.history, val)
+		if len(m.history) > maxHistorySize {
+			m.history = m.history[len(m.history)-maxHistorySize:]
+		}
+	}
+	m.historyIndex = len(m.history)
+	m.historyDraft = ""
+}
+
+// HistoryPrev moves back to the previous item in prompt history.
+// Returns true if history was navigated or already at the earliest item.
+func (m *Model) HistoryPrev() bool {
+	if len(m.history) == 0 {
+		return false
+	}
+	if m.historyIndex == len(m.history) {
+		m.historyDraft = m.input.Value()
+	}
+	if m.historyIndex > 0 {
+		m.historyIndex--
+		m.input.SetValue(m.history[m.historyIndex])
+		m.input.CursorEnd()
+		return true
+	}
+	m.input.SetValue(m.history[0])
+	m.input.CursorEnd()
+	return true
+}
+
+// HistoryNext moves forward to the next item in prompt history or restores the draft.
+// Returns true if history was navigated forward.
+func (m *Model) HistoryNext() bool {
+	if len(m.history) == 0 {
+		return false
+	}
+	if m.historyIndex < len(m.history) {
+		m.historyIndex++
+		if m.historyIndex == len(m.history) {
+			m.input.SetValue(m.historyDraft)
+			m.historyDraft = ""
+			m.input.CursorEnd()
+		} else {
+			m.input.SetValue(m.history[m.historyIndex])
+			m.input.CursorEnd()
+		}
+		return true
+	}
+	return false
 }
 
 
